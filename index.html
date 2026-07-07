@@ -50,7 +50,6 @@
         .desk { width: 85px; height: 55px; background: var(--desk-bg); border: 2px solid var(--desk-border); border-radius: 4px; display: flex; justify-content: center; align-items: center; font-weight: bold; font-size: 15px; transition: 0.2s; cursor: pointer; user-select: none; }
         .desk.drag-over { background: #e0f7fa; border-color: #26c6da; transform: scale(1.05); }
         
-        /* 배치 완료된 책상 스타일 (드래그 가능하도록 커서 변경) */
         .desk.filled { background: #fff; border-color: var(--primary); color: var(--primary); font-size: 16px; cursor: grab; }
         .desk.filled:active { cursor: grabbing; }
 
@@ -70,13 +69,12 @@
         .layout-group .desk:nth-child(2n) { margin-right: 30px; }
         .layout-group .desk:nth-child(8n+5), .layout-group .desk:nth-child(8n+6), .layout-group .desk:nth-child(8n+7), .layout-group .desk:nth-child(8n+8) { margin-top: -5px; margin-bottom: 20px; }
 
-        /* 인쇄용 CSS (가로 인쇄 및 풀스크린) */
+        /* 인쇄용 CSS */
         @media print {
             @page { size: A4 landscape; margin: 8mm; }
             body { background: white; margin: 0; padding: 0; width: 100vw; height: 100vh; overflow: hidden; }
             .controls, .sidebar { display: none !important; } 
             .main { display: block; width: 100%; height: 100%; }
-            
             .classroom-area { padding: 0; display: flex; justify-content: center; align-items: center; width: 100%; height: 100%; }
             .print-wrapper { box-shadow: none; padding: 0; margin: 0; width: 95%; height: 95%; display: flex; flex-direction: column; justify-content: center; align-items: center; transform: rotate(180deg); }
             .board { width: 50%; font-size: 24px; padding: 15px; margin-bottom: 40px; transform: rotate(180deg); background: #333 !important; color: white !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -170,11 +168,37 @@
         const deskGridEl = document.getElementById('deskGrid');
         const layoutSelect = document.getElementById('layoutSelect');
 
+        // 상태 관리 변수 (랜덤 배치 중복 실행 방지 및 타이머 제어용)
+        let isAssigning = false;
+        let assignTimeoutId = null;
+        let audioCtx = null;
+
+        // 효과음 재생 함수 (Web Audio API 사용)
+        function playBeep() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(800, audioCtx.currentTime); // 주파수 800Hz (경쾌한 톤)
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime); // 볼륨 작게
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.05); // 0.05초간 짧은 띡! 소리
+        }
+
         function renderDesks() {
             deskGridEl.innerHTML = '';
             deskGridEl.className = `desk-grid layout-${layoutSelect.value}`;
             
-            // 전출자를 제외한 실제 학생 수만큼만 책상 생성
             const deskCount = students.length > 0 ? students.length : 30;
 
             for (let i = 0; i < deskCount; i++) {
@@ -193,6 +217,7 @@
         }
 
         layoutSelect.addEventListener('change', () => {
+            if(isAssigning) return; // 배치 중에는 레이아웃 변경 막기
             renderDesks();
             resetDesksListOnly();
         });
@@ -211,8 +236,8 @@
             reader.readAsArrayBuffer(file);
         });
 
-        // [핵심 수정] 명단 파싱 및 전출자 제외 로직
         function loadClassData() {
+            if (isAssigning) return;
             if (!globalWorkbook) {
                 alert("먼저 엑셀 파일을 업로드해주세요.");
                 return;
@@ -221,18 +246,15 @@
             const grade = document.getElementById('gradeSelect').value;
             const classNum = parseInt(document.getElementById('classSelect').value, 10);
             const sheetName = `${grade}학년 명렬표`;
-
             const worksheet = globalWorkbook.Sheets[sheetName];
+            
             if (!worksheet) {
                 alert(`${sheetName} 시트를 찾을 수 없습니다.`);
                 return;
             }
 
             const json = XLSX.utils.sheet_to_json(worksheet, {header: 1});
-            
-            // 이름이 있는 열(Column) 인덱스
             const targetColIndex = (classNum - 1) * 2 + 1;
-            // 비고(전출 여부 등)가 있는 우측 열 인덱스
             const remarkColIndex = targetColIndex + 1; 
             
             let classStudents = [];
@@ -243,7 +265,6 @@
                     const studentName = String(row[targetColIndex]).trim();
                     const remark = row[remarkColIndex] !== undefined ? String(row[remarkColIndex]).trim() : "";
                     
-                    // 이름 칸이 비어있지 않고, 우측 칸에 '전출'이라는 단어가 포함되지 않은 경우만 명단에 추가
                     if (studentName !== "" && !remark.includes("전출")) {
                         classStudents.push(studentName);
                     }
@@ -258,7 +279,6 @@
             students = classStudents;
             document.getElementById('studentCount').innerText = `(${students.length}명)`;
             
-            // 필터링된 인원수에 맞춰 화면 다시 그리기
             renderDesks();
             renderStudentList();
         }
@@ -278,8 +298,9 @@
             });
         }
 
+        /* --- 드래그 앤 드롭 함수 --- */
         function handleDragStart(e) {
-            if (e.target.classList.contains('placed')) {
+            if (e.target.classList.contains('placed') || isAssigning) {
                 e.preventDefault();
                 return;
             }
@@ -288,7 +309,7 @@
         }
 
         function handleDeskDragStart(e) {
-            if (!e.currentTarget.classList.contains('filled')) {
+            if (!e.currentTarget.classList.contains('filled') || isAssigning) {
                 e.preventDefault();
                 return;
             }
@@ -297,6 +318,7 @@
         }
 
         function handleDragOver(e) {
+            if (isAssigning) return;
             e.preventDefault(); 
             e.currentTarget.classList.add('drag-over');
         }
@@ -306,6 +328,7 @@
         }
 
         function handleDrop(e) {
+            if (isAssigning) return;
             e.preventDefault();
             const targetDesk = e.currentTarget;
             targetDesk.classList.remove('drag-over');
@@ -364,6 +387,7 @@
         }
 
         function handleDeskClick(e) {
+            if (isAssigning) return;
             const desk = e.currentTarget;
             if (!desk.classList.contains('filled')) return;
 
@@ -381,7 +405,13 @@
             }
         }
 
+        /* --- [신규 기능] 1초 간격 랜덤 배치 및 중간 멈춤 로직 --- */
         function randomAssign() {
+            if (isAssigning) {
+                alert('현재 자동 배치가 진행 중입니다.');
+                return;
+            }
+
             const unplacedStudents = Array.from(document.querySelectorAll('.student-item:not(.placed)'));
             if (unplacedStudents.length === 0) {
                 alert('배치할 학생이 없습니다.');
@@ -394,13 +424,53 @@
                 return;
             }
 
+            // 피셔-예이츠 셔플로 학생 명단 무작위로 섞기
             for (let i = unplacedStudents.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
                 [unplacedStudents[i], unplacedStudents[j]] = [unplacedStudents[j], unplacedStudents[i]];
             }
 
-            unplacedStudents.forEach((studentEl, index) => {
-                const desk = emptyDesks[index];
+            isAssigning = true;
+            let currentIndex = 0;
+            const totalToAssign = unplacedStudents.length;
+            const halfwayPoint = Math.floor(totalToAssign / 2); // 배치 인원의 절반 계산
+
+            // 재귀적 setTimeout을 활용한 순차 배치 함수
+            function assignNext() {
+                // 모두 배치 완료 시 종료
+                if (currentIndex >= totalToAssign) {
+                    isAssigning = false;
+                    return;
+                }
+
+                // 절반 배치되었을 때 일시정지 및 알림창 띄우기
+                if (currentIndex === halfwayPoint && halfwayPoint > 0) {
+                    // 마지막 배치된 학생 이름이 화면에 나타날 수 있도록 약간의 딜레이(50ms) 후 알림창 실행
+                    setTimeout(() => {
+                        const keepGoing = confirm("아직 반 남았다. 계속 고고?");
+                        if (keepGoing) {
+                            doAssign(); // 예: 계속 진행
+                        } else {
+                            const startOver = confirm("정말 처음부터 다시?");
+                            if (startOver) {
+                                resetDesks(); // 예: 초기화
+                            } else {
+                                doAssign(); // 아니오: 계속 진행
+                            }
+                        }
+                    }, 50);
+                    return; // confirm 결과에 따라 제어되므로 여기서 함수 종료
+                }
+
+                doAssign();
+            }
+
+            // 실제 책상에 학생을 넣는 함수
+            function doAssign() {
+                const studentEl = unplacedStudents[currentIndex];
+                const desk = emptyDesks[currentIndex];
+                
+                playBeep(); // 띡! 소리 재생
                 
                 desk.innerText = studentEl.dataset.name;
                 desk.classList.add('filled');
@@ -409,10 +479,22 @@
 
                 studentEl.classList.add('placed');
                 studentEl.draggable = false;
-            });
+
+                currentIndex++;
+                assignTimeoutId = setTimeout(assignNext, 1000); // 1초 대기 후 다음 학생 배치
+            }
+
+            // 첫 번째 학생 배치 시작
+            assignNext();
         }
 
+        // 전체 초기화
         function resetDesks() {
+            // 배치 도중 초기화를 누르면 타이머 정지
+            if (isAssigning) {
+                clearTimeout(assignTimeoutId);
+                isAssigning = false;
+            }
             document.querySelectorAll('.desk').forEach(desk => {
                 desk.innerText = '';
                 desk.classList.remove('filled');
@@ -422,6 +504,7 @@
             resetDesksListOnly();
         }
 
+        // 명단 상태만 활성화로 복구
         function resetDesksListOnly() {
             document.querySelectorAll('.student-item').forEach(student => {
                 student.classList.remove('placed');
@@ -429,6 +512,7 @@
             });
         }
 
+        // 초기 실행
         renderDesks();
     </script>
 </body>
