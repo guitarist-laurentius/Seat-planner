@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>교실 자리 배치 프로그램</title>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #f4f6f9;
+            --panel-bg: #ffffff;
+            --primary: #4a90e2;
+            --desk-bg: #fef0cd;
+            --desk-border: #d4b572;
+            --text-dark: #333;
+        }
+
+        body { margin: 0; padding: 0; font-family: 'Malgun Gothic', sans-serif; background-color: var(--bg-color); color: var(--text-dark); display: flex; flex-direction: column; height: 100vh; }
+        
+        /* 상단 컨트롤 패널 */
+        .controls { background: var(--panel-bg); padding: 15px 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); display: flex; gap: 15px; align-items: center; z-index: 10; flex-wrap: wrap; }
+        .controls .group { display: flex; align-items: center; gap: 8px; border-right: 1px solid #ddd; padding-right: 15px; }
+        .controls .group:last-child { border-right: none; }
+        .controls select, .controls button, .controls input[type="file"] { padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; cursor: pointer; }
+        .controls button { background-color: var(--primary); color: white; border: none; font-weight: bold; transition: 0.2s; }
+        .controls button:hover { background-color: #357abd; }
+        .controls .btn-print { background-color: #27ae60; }
+        .controls .btn-print:hover { background-color: #219653; }
+        .controls .btn-reset { background-color: #e74c3c; }
+        .controls .btn-load { background-color: #8e44ad; }
+
+        /* 메인 레이아웃 */
+        .main { display: flex; flex: 1; overflow: hidden; }
+
+        /* 좌측 학생 대기열 */
+        .sidebar { width: 250px; background: var(--panel-bg); border-right: 1px solid #ddd; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 15px; background: #eee; font-weight: bold; text-align: center; border-bottom: 1px solid #ddd; }
+        .student-list { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 8px; }
+        .student-item { background: white; border: 1px solid #ccc; padding: 10px; border-radius: 4px; text-align: center; cursor: grab; font-weight: bold; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .student-item:active { cursor: grabbing; }
+        .student-item.placed { opacity: 0.3; cursor: not-allowed; text-decoration: line-through; }
+
+        /* 우측 교실 배치도 */
+        .classroom-area { flex: 1; display: flex; justify-content: center; align-items: center; padding: 20px; overflow-y: auto; }
+        .print-wrapper { background: white; padding: 40px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); border-radius: 8px; display: flex; flex-direction: column; align-items: center; min-width: 600px; }
+        
+        .board { width: 60%; padding: 12px; background: #2c3e50; color: white; text-align: center; font-size: 18px; font-weight: bold; border-radius: 4px; margin-bottom: 35px; letter-spacing: 5px; }
+        
+        .desk-grid { display: grid; gap: 15px; }
+        .desk { width: 85px; height: 55px; background: var(--desk-bg); border: 2px solid var(--desk-border); border-radius: 4px; display: flex; justify-content: center; align-items: center; font-weight: bold; font-size: 15px; transition: 0.2s; cursor: pointer; user-select: none; }
+        .desk.drag-over { background: #e0f7fa; border-color: #26c6da; transform: scale(1.05); }
+        
+        /* 배치 완료된 책상 스타일 (드래그 가능하도록 커서 변경) */
+        .desk.filled { background: #fff; border-color: var(--primary); color: var(--primary); font-size: 16px; cursor: grab; }
+        .desk.filled:active { cursor: grabbing; }
+
+        /* 화면단 CSS Grid 설정 */
+        .layout-1x1x1x1 { grid-template-columns: repeat(4, 85px); }
+        .layout-1x1x1x1x1 { grid-template-columns: repeat(5, 85px); }
+        
+        .layout-2x1x2 { grid-template-columns: repeat(5, 85px); }
+        .layout-2x1x2 .desk:nth-child(5n+2) { margin-right: 30px; }
+        .layout-2x1x2 .desk:nth-child(5n+3) { margin-right: 30px; }
+
+        .layout-2x2x2 { grid-template-columns: repeat(6, 85px); }
+        .layout-2x2x2 .desk:nth-child(6n+2) { margin-right: 30px; }
+        .layout-2x2x2 .desk:nth-child(6n+4) { margin-right: 30px; }
+
+        .layout-group { grid-template-columns: repeat(4, 85px); }
+        .layout-group .desk:nth-child(2n) { margin-right: 30px; }
+        .layout-group .desk:nth-child(8n+5), .layout-group .desk:nth-child(8n+6), .layout-group .desk:nth-child(8n+7), .layout-group .desk:nth-child(8n+8) { margin-top: -5px; margin-bottom: 20px; }
+
+        /* 인쇄용 CSS (가로 인쇄 및 풀스크린) */
+        @media print {
+            @page { size: A4 landscape; margin: 8mm; }
+            body { background: white; margin: 0; padding: 0; width: 100vw; height: 100vh; overflow: hidden; }
+            .controls, .sidebar { display: none !important; } 
+            .main { display: block; width: 100%; height: 100%; }
+            
+            .classroom-area { padding: 0; display: flex; justify-content: center; align-items: center; width: 100%; height: 100%; }
+            .print-wrapper { box-shadow: none; padding: 0; margin: 0; width: 95%; height: 95%; display: flex; flex-direction: column; justify-content: center; align-items: center; transform: rotate(180deg); }
+            .board { width: 50%; font-size: 24px; padding: 15px; margin-bottom: 40px; transform: rotate(180deg); background: #333 !important; color: white !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            
+            .desk-grid { gap: 22px; }
+            .layout-1x1x1x1 { grid-template-columns: repeat(4, 130px); }
+            .layout-1x1x1x1x1 { grid-template-columns: repeat(5, 120px); }
+            .layout-2x1x2 { grid-template-columns: repeat(5, 115px); }
+            .layout-2x2x2 { grid-template-columns: repeat(6, 110px); }
+            .layout-group { grid-template-columns: repeat(4, 120px); }
+            
+            .desk { width: 100% !important; height: 70px !important; font-size: 20px !important; font-weight: bold !important; border: 2.5px solid #000 !important; color: black !important; background: #ffffff !important; transform: rotate(180deg); box-sizing: border-box; cursor: default; }
+            
+            .layout-2x1x2 .desk:nth-child(5n+2) { margin-right: 45px; }
+            .layout-2x1x2 .desk:nth-child(5n+3) { margin-right: 45px; }
+            .layout-2x2x2 .desk:nth-child(6n+2) { margin-right: 45px; }
+            .layout-2x2x2 .desk:nth-child(6n+4) { margin-right: 45px; }
+            .layout-group .desk:nth-child(2n) { margin-right: 45px; }
+            .layout-group .desk:nth-child(8n+5), .layout-group .desk:nth-child(8n+6), .layout-group .desk:nth-child(8n+7), .layout-group .desk:nth-child(8n+8) { margin-top: -5px; margin-bottom: 30px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="controls">
+        <div class="group">
+            <label for="fileInput" style="font-weight: bold;">1. 명단 업로드:</label>
+            <input type="file" id="fileInput" accept=".xlsx, .xls">
+        </div>
+        
+        <div class="group">
+            <label style="font-weight: bold;">2. 학급 선택:</label>
+            <select id="gradeSelect">
+                <option value="1">1학년</option>
+                <option value="2">2학년</option>
+                <option value="3">3학년</option>
+            </select>
+            <select id="classSelect">
+                <option value="1">1반</option>
+                <option value="2">2반</option>
+                <option value="3">3반</option>
+                <option value="4">4반</option>
+                <option value="5">5반</option>
+                <option value="6">6반</option>
+                <option value="7">7반</option>
+            </select>
+            <button class="btn-load" onclick="loadClassData()">명단 불러오기</button>
+        </div>
+
+        <div class="group">
+            <label for="layoutSelect" style="font-weight: bold;">3. 자리 배치:</label>
+            <select id="layoutSelect">
+                <option value="1x1x1x1">1명씩 4열 (1x1x1x1)</option>
+                <option value="1x1x1x1x1">1명씩 5열 (1x1x1x1x1)</option>
+                <option value="2x1x2">2-1-2 형태</option>
+                <option value="2x2x2">2명씩 3분단 (2x2x2)</option>
+                <option value="group">모둠형 (4인 1조)</option>
+            </select>
+        </div>
+
+        <div style="flex: 1;"></div>
+        
+        <button onclick="randomAssign()">랜덤 편성 🎲</button>
+        <button class="btn-reset" onclick="resetDesks()">초기화 🔄</button>
+        <button class="btn-print" onclick="window.print()">인쇄하기 🖨️</button>
+    </div>
+
+    <div class="main">
+        <div class="sidebar">
+            <div class="sidebar-header">대기열 <span id="studentCount">(0명)</span></div>
+            <div class="student-list" id="studentList">
+                <div style="text-align: center; color: #888; font-size: 13px; margin-top: 20px;">
+                    엑셀 파일을 업로드한 뒤<br>학년/반을 선택하고<br>'명단 불러오기'를 누르세요.
+                </div>
+            </div>
+        </div>
+
+        <div class="classroom-area">
+            <div class="print-wrapper">
+                <div class="board">칠 판 (교 탁)</div>
+                <div class="desk-grid layout-1x1x1x1" id="deskGrid">
+                    </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let globalWorkbook = null; 
+        let students = []; 
+        const studentListEl = document.getElementById('studentList');
+        const deskGridEl = document.getElementById('deskGrid');
+        const layoutSelect = document.getElementById('layoutSelect');
+
+        function renderDesks() {
+            deskGridEl.innerHTML = '';
+            deskGridEl.className = `desk-grid layout-${layoutSelect.value}`;
+            
+            // 전출자를 제외한 실제 학생 수만큼만 책상 생성
+            const deskCount = students.length > 0 ? students.length : 30;
+
+            for (let i = 0; i < deskCount; i++) {
+                const desk = document.createElement('div');
+                desk.className = 'desk';
+                desk.dataset.index = i;
+                
+                desk.addEventListener('dragstart', handleDeskDragStart);
+                desk.addEventListener('dragover', handleDragOver);
+                desk.addEventListener('dragleave', handleDragLeave);
+                desk.addEventListener('drop', handleDrop);
+                desk.addEventListener('click', handleDeskClick);
+
+                deskGridEl.appendChild(desk);
+            }
+        }
+
+        layoutSelect.addEventListener('change', () => {
+            renderDesks();
+            resetDesksListOnly();
+        });
+
+        document.getElementById('fileInput').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const data = new Uint8Array(e.target.result);
+                globalWorkbook = XLSX.read(data, {type: 'array'});
+                alert("엑셀 파일이 업로드되었습니다.\n학년/반을 선택하고 [명단 불러오기]를 눌러주세요.");
+                loadClassData(); 
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        // [핵심 수정] 명단 파싱 및 전출자 제외 로직
+        function loadClassData() {
+            if (!globalWorkbook) {
+                alert("먼저 엑셀 파일을 업로드해주세요.");
+                return;
+            }
+
+            const grade = document.getElementById('gradeSelect').value;
+            const classNum = parseInt(document.getElementById('classSelect').value, 10);
+            const sheetName = `${grade}학년 명렬표`;
+
+            const worksheet = globalWorkbook.Sheets[sheetName];
+            if (!worksheet) {
+                alert(`${sheetName} 시트를 찾을 수 없습니다.`);
+                return;
+            }
+
+            const json = XLSX.utils.sheet_to_json(worksheet, {header: 1});
+            
+            // 이름이 있는 열(Column) 인덱스
+            const targetColIndex = (classNum - 1) * 2 + 1;
+            // 비고(전출 여부 등)가 있는 우측 열 인덱스
+            const remarkColIndex = targetColIndex + 1; 
+            
+            let classStudents = [];
+
+            for (let i = 1; i < json.length; i++) {
+                const row = json[i];
+                if (row && row[targetColIndex] !== undefined) {
+                    const studentName = String(row[targetColIndex]).trim();
+                    const remark = row[remarkColIndex] !== undefined ? String(row[remarkColIndex]).trim() : "";
+                    
+                    // 이름 칸이 비어있지 않고, 우측 칸에 '전출'이라는 단어가 포함되지 않은 경우만 명단에 추가
+                    if (studentName !== "" && !remark.includes("전출")) {
+                        classStudents.push(studentName);
+                    }
+                }
+            }
+
+            if (classStudents.length === 0) {
+                alert(`${grade}학년 ${classNum}반에 배치할 학생 데이터가 없습니다.`);
+                return;
+            }
+
+            students = classStudents;
+            document.getElementById('studentCount').innerText = `(${students.length}명)`;
+            
+            // 필터링된 인원수에 맞춰 화면 다시 그리기
+            renderDesks();
+            renderStudentList();
+        }
+
+        function renderStudentList() {
+            studentListEl.innerHTML = '';
+            students.forEach((name, index) => {
+                const div = document.createElement('div');
+                div.className = 'student-item';
+                div.draggable = true;
+                div.id = `student-${index}`;
+                div.innerText = name;
+                div.dataset.name = name;
+
+                div.addEventListener('dragstart', handleDragStart);
+                studentListEl.appendChild(div);
+            });
+        }
+
+        function handleDragStart(e) {
+            if (e.target.classList.contains('placed')) {
+                e.preventDefault();
+                return;
+            }
+            e.dataTransfer.setData('sourceType', 'list');
+            e.dataTransfer.setData('studentId', e.target.id);
+        }
+
+        function handleDeskDragStart(e) {
+            if (!e.currentTarget.classList.contains('filled')) {
+                e.preventDefault();
+                return;
+            }
+            e.dataTransfer.setData('sourceType', 'desk');
+            e.dataTransfer.setData('deskIndex', e.currentTarget.dataset.index);
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault(); 
+            e.currentTarget.classList.add('drag-over');
+        }
+
+        function handleDragLeave(e) {
+            e.currentTarget.classList.remove('drag-over');
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            const targetDesk = e.currentTarget;
+            targetDesk.classList.remove('drag-over');
+
+            const sourceType = e.dataTransfer.getData('sourceType');
+
+            if (sourceType === 'list') {
+                const studentId = e.dataTransfer.getData('studentId');
+                const studentEl = document.getElementById(studentId);
+                if (!studentEl) return;
+
+                if (targetDesk.classList.contains('filled')) {
+                    const existingId = targetDesk.dataset.studentId;
+                    const existingEl = document.getElementById(existingId);
+                    if (existingEl) {
+                        existingEl.classList.remove('placed');
+                        existingEl.draggable = true;
+                    }
+                }
+
+                targetDesk.innerText = studentEl.dataset.name;
+                targetDesk.classList.add('filled');
+                targetDesk.dataset.studentId = studentId;
+                targetDesk.draggable = true; 
+
+                studentEl.classList.add('placed');
+                studentEl.draggable = false;
+            } 
+            else if (sourceType === 'desk') {
+                const sourceIndex = e.dataTransfer.getData('deskIndex');
+                const sourceDesk = document.querySelector(`.desk[data-index="${sourceIndex}"]`);
+                
+                if (!sourceDesk || sourceDesk === targetDesk) return;
+
+                const targetText = targetDesk.innerText;
+                const targetId = targetDesk.dataset.studentId;
+                const targetIsFilled = targetDesk.classList.contains('filled');
+
+                targetDesk.innerText = sourceDesk.innerText;
+                targetDesk.dataset.studentId = sourceDesk.dataset.studentId;
+                targetDesk.classList.add('filled');
+                targetDesk.draggable = true;
+
+                if (targetIsFilled) {
+                    sourceDesk.innerText = targetText;
+                    sourceDesk.dataset.studentId = targetId;
+                    sourceDesk.classList.add('filled');
+                    sourceDesk.draggable = true;
+                } else {
+                    sourceDesk.innerText = '';
+                    delete sourceDesk.dataset.studentId;
+                    sourceDesk.classList.remove('filled');
+                    sourceDesk.draggable = false;
+                }
+            }
+        }
+
+        function handleDeskClick(e) {
+            const desk = e.currentTarget;
+            if (!desk.classList.contains('filled')) return;
+
+            const studentId = desk.dataset.studentId;
+            const studentEl = document.getElementById(studentId);
+
+            desk.innerText = '';
+            desk.classList.remove('filled');
+            delete desk.dataset.studentId;
+            desk.draggable = false;
+
+            if (studentEl) {
+                studentEl.classList.remove('placed');
+                studentEl.draggable = true;
+            }
+        }
+
+        function randomAssign() {
+            const unplacedStudents = Array.from(document.querySelectorAll('.student-item:not(.placed)'));
+            if (unplacedStudents.length === 0) {
+                alert('배치할 학생이 없습니다.');
+                return;
+            }
+
+            const emptyDesks = Array.from(document.querySelectorAll('.desk:not(.filled)'));
+            if (unplacedStudents.length > emptyDesks.length) {
+                alert('빈 책상이 부족합니다.');
+                return;
+            }
+
+            for (let i = unplacedStudents.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [unplacedStudents[i], unplacedStudents[j]] = [unplacedStudents[j], unplacedStudents[i]];
+            }
+
+            unplacedStudents.forEach((studentEl, index) => {
+                const desk = emptyDesks[index];
+                
+                desk.innerText = studentEl.dataset.name;
+                desk.classList.add('filled');
+                desk.dataset.studentId = studentEl.id;
+                desk.draggable = true; 
+
+                studentEl.classList.add('placed');
+                studentEl.draggable = false;
+            });
+        }
+
+        function resetDesks() {
+            document.querySelectorAll('.desk').forEach(desk => {
+                desk.innerText = '';
+                desk.classList.remove('filled');
+                delete desk.dataset.studentId;
+                desk.draggable = false;
+            });
+            resetDesksListOnly();
+        }
+
+        function resetDesksListOnly() {
+            document.querySelectorAll('.student-item').forEach(student => {
+                student.classList.remove('placed');
+                student.draggable = true;
+            });
+        }
+
+        renderDesks();
+    </script>
+</body>
+</html>
