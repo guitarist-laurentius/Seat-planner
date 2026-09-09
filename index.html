@@ -42,32 +42,41 @@
 
         /* 우측 교실 배치도 */
         .classroom-area { flex: 1; display: flex; justify-content: center; align-items: center; padding: 20px; overflow-y: auto; }
-        .print-wrapper { background: white; padding: 40px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); border-radius: 8px; display: flex; flex-direction: column; align-items: center; min-width: 600px; }
+        .print-wrapper { background: white; padding: 40px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); border-radius: 8px; display: flex; flex-direction: column; align-items: center; min-width: 650px; }
         
         .board { width: 60%; padding: 12px; background: #2c3e50; color: white; text-align: center; font-size: 18px; font-weight: bold; border-radius: 4px; margin-bottom: 35px; letter-spacing: 5px; }
         
-        .desk-grid { display: grid; gap: 15px; }
-        .desk { width: 85px; height: 55px; background: var(--desk-bg); border: 2px solid var(--desk-border); border-radius: 4px; display: flex; justify-content: center; align-items: center; font-weight: bold; font-size: 15px; transition: 0.2s; cursor: pointer; user-select: none; }
+        .desk-grid { display: grid; gap: 12px; justify-content: center; }
+        .desk { width: 85px; height: 55px; background: var(--desk-bg); border: 2px solid var(--desk-border); border-radius: 4px; display: flex; justify-content: center; align-items: center; font-weight: bold; font-size: 15px; transition: 0.2s; cursor: pointer; user-select: none; box-sizing: border-box; }
         .desk.drag-over { background: #e0f7fa; border-color: #26c6da; transform: scale(1.05); }
         
         .desk.filled { background: #fff; border-color: var(--primary); color: var(--primary); font-size: 16px; cursor: grab; }
         .desk.filled:active { cursor: grabbing; }
 
-        /* 화면단 CSS Grid 설정 */
-        .layout-1x1x1x1 { grid-template-columns: repeat(4, 85px); }
-        .layout-1x1x1x1x1 { grid-template-columns: repeat(5, 85px); }
+        /* 모둠 컨테이너 스타일 */
+        .group-pod { display: grid; gap: 4px; background: rgba(74, 144, 226, 0.05); border: 1.5px dashed #b0c4de; padding: 8px; border-radius: 8px; }
+        .group-pod-3 { grid-template-columns: repeat(2, 85px); grid-template-rows: repeat(2, 55px); justify-items: center; }
+        .group-pod-3 .desk:nth-child(3) { grid-column: span 2; } /* 3번째 좌석 중앙 배치 */
+        .group-pod-4 { grid-template-columns: repeat(2, 85px); grid-template-rows: repeat(2, 55px); }
+        .group-pod-5 { grid-template-columns: repeat(3, 85px); grid-template-rows: repeat(2, 55px); justify-items: center; }
+        .group-pod-5 .desk:nth-child(4) { grid-column: span 1; } 
+
+        /* 일반 줄배치 Grid 설정 */
+        .layout-1x1x1x1 { grid-template-columns: repeat(4, 85px); gap: 15px; }
+        .layout-1x1x1x1x1 { grid-template-columns: repeat(5, 85px); gap: 15px; }
         
-        .layout-2x1x2 { grid-template-columns: repeat(5, 85px); }
-        .layout-2x1x2 .desk:nth-child(5n+2) { margin-right: 30px; }
-        .layout-2x1x2 .desk:nth-child(5n+3) { margin-right: 30px; }
+        .layout-2x1x2 { grid-template-columns: repeat(5, 85px); gap: 15px; }
+        .layout-2x1x2 .desk:nth-child(5n+2) { margin-right: 25px; }
+        .layout-2x1x2 .desk:nth-child(5n+3) { margin-right: 25px; }
 
-        .layout-2x2x2 { grid-template-columns: repeat(6, 85px); }
-        .layout-2x2x2 .desk:nth-child(6n+2) { margin-right: 30px; }
-        .layout-2x2x2 .desk:nth-child(6n+4) { margin-right: 30px; }
+        .layout-2x2x2 { grid-template-columns: repeat(6, 85px); gap: 12px; }
+        .layout-2x2x2 .desk:nth-child(6n+2) { margin-right: 25px; }
+        .layout-2x2x2 .desk:nth-child(6n+4) { margin-right: 25px; }
 
-        .layout-group { grid-template-columns: repeat(4, 85px); }
-        .layout-group .desk:nth-child(2n) { margin-right: 30px; }
-        .layout-group .desk:nth-child(8n+5), .layout-group .desk:nth-child(8n+6), .layout-group .desk:nth-child(8n+7), .layout-group .desk:nth-child(8n+8) { margin-top: -5px; margin-bottom: 20px; }
+        /* 모둠형 배치용 컨테이너 Grid (모둠 Pod들을 배치) */
+        .layout-group-3 { grid-template-columns: repeat(3, auto); gap: 25px; }
+        .layout-group-4 { grid-template-columns: repeat(3, auto); gap: 25px; }
+        .layout-group-5 { grid-template-columns: repeat(2, auto); gap: 30px; }
 
         /* 인쇄용 CSS */
         @media print {
@@ -77,23 +86,29 @@
             .main { display: block; width: 100%; height: 100%; }
             .classroom-area { padding: 0; display: flex; justify-content: center; align-items: center; width: 100%; height: 100%; }
             .print-wrapper { box-shadow: none; padding: 0; margin: 0; width: 95%; height: 95%; display: flex; flex-direction: column; justify-content: center; align-items: center; transform: rotate(180deg); }
-            .board { width: 50%; font-size: 24px; padding: 15px; margin-bottom: 40px; transform: rotate(180deg); background: #333 !important; color: white !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .board { width: 50%; font-size: 24px; padding: 15px; margin-bottom: 30px; transform: rotate(180deg); background: #333 !important; color: white !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             
-            .desk-grid { gap: 22px; }
-            .layout-1x1x1x1 { grid-template-columns: repeat(4, 130px); }
-            .layout-1x1x1x1x1 { grid-template-columns: repeat(5, 120px); }
-            .layout-2x1x2 { grid-template-columns: repeat(5, 115px); }
-            .layout-2x2x2 { grid-template-columns: repeat(6, 110px); }
-            .layout-group { grid-template-columns: repeat(4, 120px); }
+            .group-pod { border: 2px solid #333 !important; background: transparent !important; gap: 6px; padding: 10px; }
             
-            .desk { width: 100% !important; height: 70px !important; font-size: 20px !important; font-weight: bold !important; border: 2.5px solid #000 !important; color: black !important; background: #ffffff !important; transform: rotate(180deg); box-sizing: border-box; cursor: default; }
+            .layout-1x1x1x1 { grid-template-columns: repeat(4, 120px); gap: 20px; }
+            .layout-1x1x1x1x1 { grid-template-columns: repeat(5, 110px); gap: 20px; }
+            .layout-2x1x2 { grid-template-columns: repeat(5, 110px); gap: 15px; }
+            .layout-2x2x2 { grid-template-columns: repeat(6, 100px); gap: 15px; }
             
-            .layout-2x1x2 .desk:nth-child(5n+2) { margin-right: 45px; }
-            .layout-2x1x2 .desk:nth-child(5n+3) { margin-right: 45px; }
-            .layout-2x2x2 .desk:nth-child(6n+2) { margin-right: 45px; }
-            .layout-2x2x2 .desk:nth-child(6n+4) { margin-right: 45px; }
-            .layout-group .desk:nth-child(2n) { margin-right: 45px; }
-            .layout-group .desk:nth-child(8n+5), .layout-group .desk:nth-child(8n+6), .layout-group .desk:nth-child(8n+7), .layout-group .desk:nth-child(8n+8) { margin-top: -5px; margin-bottom: 30px; }
+            .group-pod-3 { grid-template-columns: repeat(2, 110px); grid-template-rows: repeat(2, 65px); }
+            .group-pod-4 { grid-template-columns: repeat(2, 110px); grid-template-rows: repeat(2, 65px); }
+            .group-pod-5 { grid-template-columns: repeat(3, 100px); grid-template-rows: repeat(2, 65px); }
+
+            .layout-group-3 { grid-template-columns: repeat(3, auto); gap: 30px; }
+            .layout-group-4 { grid-template-columns: repeat(3, auto); gap: 30px; }
+            .layout-group-5 { grid-template-columns: repeat(2, auto); gap: 40px; }
+
+            .desk { width: 100% !important; height: 100% !important; font-size: 18px !important; font-weight: bold !important; border: 2px solid #000 !important; color: black !important; background: #ffffff !important; transform: rotate(180deg); box-sizing: border-box; cursor: default; }
+            
+            .layout-2x1x2 .desk:nth-child(5n+2) { margin-right: 35px; }
+            .layout-2x1x2 .desk:nth-child(5n+3) { margin-right: 35px; }
+            .layout-2x2x2 .desk:nth-child(6n+2) { margin-right: 35px; }
+            .layout-2x2x2 .desk:nth-child(6n+4) { margin-right: 35px; }
         }
     </style>
 </head>
@@ -131,7 +146,9 @@
                 <option value="1x1x1x1x1">1명씩 5열 (1x1x1x1x1)</option>
                 <option value="2x1x2">2-1-2 형태</option>
                 <option value="2x2x2">2명씩 3분단 (2x2x2)</option>
-                <option value="group">모둠형 (4인 1조)</option>
+                <option value="group-3">모둠형 (3인 1조)</option>
+                <option value="group-4">모둠형 (4인 1조)</option>
+                <option value="group-5">모둠형 (5인 1조)</option>
             </select>
         </div>
 
@@ -156,7 +173,7 @@
             <div class="print-wrapper">
                 <div class="board">칠 판 (교 탁)</div>
                 <div class="desk-grid layout-1x1x1x1" id="deskGrid">
-                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -168,12 +185,12 @@
         const deskGridEl = document.getElementById('deskGrid');
         const layoutSelect = document.getElementById('layoutSelect');
 
-        // 상태 관리 변수 (랜덤 배치 중복 실행 방지 및 타이머 제어용)
+        // 상태 관리 변수
         let isAssigning = false;
         let assignTimeoutId = null;
         let audioCtx = null;
 
-        // 효과음 재생 함수 (Web Audio API 사용)
+        // 효과음 재생 함수
         function playBeep() {
             if (!audioCtx) {
                 audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -185,39 +202,67 @@
             const gainNode = audioCtx.createGain();
             
             oscillator.type = 'sine';
-            oscillator.frequency.setValueAtTime(800, audioCtx.currentTime); // 주파수 800Hz (경쾌한 톤)
-            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime); // 볼륨 작게
+            oscillator.frequency.setValueAtTime(800, audioCtx.currentTime); 
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime); 
             
             oscillator.connect(gainNode);
             gainNode.connect(audioCtx.destination);
             
             oscillator.start();
-            oscillator.stop(audioCtx.currentTime + 0.05); // 0.05초간 짧은 띡! 소리
+            oscillator.stop(audioCtx.currentTime + 0.05); 
+        }
+
+        function createDeskElement(index) {
+            const desk = document.createElement('div');
+            desk.className = 'desk';
+            desk.dataset.index = index;
+            
+            desk.addEventListener('dragstart', handleDeskDragStart);
+            desk.addEventListener('dragover', handleDragOver);
+            desk.addEventListener('dragleave', handleDragLeave);
+            desk.addEventListener('drop', handleDrop);
+            desk.addEventListener('click', handleDeskClick);
+
+            return desk;
         }
 
         function renderDesks() {
             deskGridEl.innerHTML = '';
-            deskGridEl.className = `desk-grid layout-${layoutSelect.value}`;
+            const layoutType = layoutSelect.value;
+            deskGridEl.className = `desk-grid layout-${layoutType}`;
             
             const deskCount = students.length > 0 ? students.length : 30;
 
-            for (let i = 0; i < deskCount; i++) {
-                const desk = document.createElement('div');
-                desk.className = 'desk';
-                desk.dataset.index = i;
-                
-                desk.addEventListener('dragstart', handleDeskDragStart);
-                desk.addEventListener('dragover', handleDragOver);
-                desk.addEventListener('dragleave', handleDragLeave);
-                desk.addEventListener('drop', handleDrop);
-                desk.addEventListener('click', handleDeskClick);
+            // 모둠형 레이아웃 처리
+            if (layoutType.startsWith('group-')) {
+                const groupSize = parseInt(layoutType.split('-')[1], 10);
+                const podCount = Math.ceil(deskCount / groupSize);
 
-                deskGridEl.appendChild(desk);
+                let deskIndex = 0;
+                for (let p = 0; p < podCount; p++) {
+                    const pod = document.createElement('div');
+                    pod.className = `group-pod group-pod-${groupSize}`;
+
+                    for (let g = 0; g < groupSize; g++) {
+                        if (deskIndex < deskCount) {
+                            const desk = createDeskElement(deskIndex);
+                            pod.appendChild(desk);
+                            deskIndex++;
+                        }
+                    }
+                    deskGridEl.appendChild(pod);
+                }
+            } else {
+                // 기존 일반 행렬 배치
+                for (let i = 0; i < deskCount; i++) {
+                    const desk = createDeskElement(i);
+                    deskGridEl.appendChild(desk);
+                }
             }
         }
 
         layoutSelect.addEventListener('change', () => {
-            if(isAssigning) return; // 배치 중에는 레이아웃 변경 막기
+            if(isAssigning) return; 
             renderDesks();
             resetDesksListOnly();
         });
@@ -405,7 +450,6 @@
             }
         }
 
-        /* --- [신규 기능] 1초 간격 랜덤 배치 및 중간 멈춤 로직 --- */
         function randomAssign() {
             if (isAssigning) {
                 alert('현재 자동 배치가 진행 중입니다.');
@@ -424,7 +468,6 @@
                 return;
             }
 
-            // 피셔-예이츠 셔플로 학생 명단 무작위로 섞기
             for (let i = unplacedStudents.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
                 [unplacedStudents[i], unplacedStudents[j]] = [unplacedStudents[j], unplacedStudents[i]];
@@ -433,44 +476,39 @@
             isAssigning = true;
             let currentIndex = 0;
             const totalToAssign = unplacedStudents.length;
-            const halfwayPoint = Math.floor(totalToAssign / 2); // 배치 인원의 절반 계산
+            const halfwayPoint = Math.floor(totalToAssign / 2);
 
-            // 재귀적 setTimeout을 활용한 순차 배치 함수
             function assignNext() {
-                // 모두 배치 완료 시 종료
                 if (currentIndex >= totalToAssign) {
                     isAssigning = false;
                     return;
                 }
 
-                // 절반 배치되었을 때 일시정지 및 알림창 띄우기
                 if (currentIndex === halfwayPoint && halfwayPoint > 0) {
-                    // 마지막 배치된 학생 이름이 화면에 나타날 수 있도록 약간의 딜레이(50ms) 후 알림창 실행
                     setTimeout(() => {
                         const keepGoing = confirm("아직 반 남았다. 계속 고고?");
                         if (keepGoing) {
-                            doAssign(); // 예: 계속 진행
+                            doAssign();
                         } else {
                             const startOver = confirm("정말 처음부터 다시?");
                             if (startOver) {
-                                resetDesks(); // 예: 초기화
+                                resetDesks();
                             } else {
-                                doAssign(); // 아니오: 계속 진행
+                                doAssign();
                             }
                         }
                     }, 50);
-                    return; // confirm 결과에 따라 제어되므로 여기서 함수 종료
+                    return;
                 }
 
                 doAssign();
             }
 
-            // 실제 책상에 학생을 넣는 함수
             function doAssign() {
                 const studentEl = unplacedStudents[currentIndex];
                 const desk = emptyDesks[currentIndex];
                 
-                playBeep(); // 띡! 소리 재생
+                playBeep();
                 
                 desk.innerText = studentEl.dataset.name;
                 desk.classList.add('filled');
@@ -481,16 +519,13 @@
                 studentEl.draggable = false;
 
                 currentIndex++;
-                assignTimeoutId = setTimeout(assignNext, 1000); // 1초 대기 후 다음 학생 배치
+                assignTimeoutId = setTimeout(assignNext, 1000);
             }
 
-            // 첫 번째 학생 배치 시작
             assignNext();
         }
 
-        // 전체 초기화
         function resetDesks() {
-            // 배치 도중 초기화를 누르면 타이머 정지
             if (isAssigning) {
                 clearTimeout(assignTimeoutId);
                 isAssigning = false;
@@ -504,7 +539,6 @@
             resetDesksListOnly();
         }
 
-        // 명단 상태만 활성화로 복구
         function resetDesksListOnly() {
             document.querySelectorAll('.student-item').forEach(student => {
                 student.classList.remove('placed');
@@ -512,7 +546,6 @@
             });
         }
 
-        // 초기 실행
         renderDesks();
     </script>
 </body>
